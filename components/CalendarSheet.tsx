@@ -486,6 +486,9 @@ export function CalendarSheet() {
                   );
                   const isToday = isSameDay(day.date, today);
                   const isSelected = isStart || isEnd;
+                  const hoverLabel = [day.holidayLabel, isToday ? "Today" : null]
+                    .filter(Boolean)
+                    .join(", ");
 
                   return (
                     <button
@@ -517,6 +520,7 @@ export function CalendarSheet() {
                         }
                       }}
                       onKeyDown={(event) => handleDayKeyDown(event, index)}
+                      title={hoverLabel || undefined}
                       aria-label={`${day.date.toLocaleDateString("en-US", {
                         weekday: "long",
                         month: "long",
