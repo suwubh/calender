@@ -53,8 +53,8 @@ textarea {
 }
 
 .calendar-stage {
-  width: calc(43rem * var(--calendar-scale, 1));
-  height: calc(36.5rem * var(--calendar-scale, 1));
+  width: calc(var(--calendar-stage-width, 40.5rem) * var(--calendar-scale, 1));
+  height: calc(var(--calendar-stage-height, 39.25rem) * var(--calendar-scale, 1));
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -67,8 +67,8 @@ textarea {
 
 .calendar-shell {
   position: relative;
-  width: 43rem;
-  padding-top: 1.9rem;
+  width: var(--calendar-stage-width, 40.5rem);
+  padding-top: var(--calendar-shell-top-padding, 1.75rem);
   font-size: 14px;
   perspective: 2400px;
   transform: scale(var(--calendar-scale, 1));
@@ -115,7 +115,7 @@ textarea {
   position: relative;
   display: grid;
   grid-template-rows: minmax(11.4rem, 0.72fr) minmax(0, 1fr);
-  height: 36.5rem;
+  height: var(--calendar-sheet-height, 37.5rem);
   overflow: hidden;
   border-radius: 1.2rem;
   border: 1px solid rgba(88, 70, 54, 0.12);
@@ -483,7 +483,7 @@ textarea {
 
 @media (min-width: 860px) {
   .calendar-sheet__body {
-    grid-template-columns: minmax(12.8rem, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(11.8rem, 0.72fr) minmax(0, 1.28fr);
     align-items: start;
   }
 }

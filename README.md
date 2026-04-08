@@ -42,6 +42,7 @@ npm run build
 
 - I kept this frontend-only, since the challenge specifically mentioned not spending time on backend work.
 - Notes and selected ranges are stored in `localStorage`.
+- The calendar itself is loaded client-side with a lightweight placeholder so the initial HTML does not hardcode a stale "current" month or day.
 - The calendar starts on Monday because that matched the reference better.
 - On desktop the layout stays close to the poster/wall-calendar look. On smaller screens it becomes more scrollable so the UI stays usable instead of getting cramped.
 
@@ -49,6 +50,7 @@ npm run build
 
 - `app/page.tsx` for the page
 - `components/CalendarSheet.tsx` for the main calendar logic and UI
+- `components/CalendarSheetClient.tsx` for the client-only loading wrapper and initial placeholder
 - `components/MonthHeroArt.tsx` for the hero artwork
 - `lib/calendar.ts` for date helpers and month data
 - `app/globals.css` for the custom styling

@@ -50,17 +50,37 @@ function readStorage<T>(key: string, fallback: T) {
   }
 }
 
+function toDateRange(selection?: StoredSelection | null): DateRange {
+  if (!selection?.start) {
+    return { start: null, end: null };
+  }
+
+  return {
+    start: fromIsoDate(selection.start),
+    end: selection.end ? fromIsoDate(selection.end) : null,
+  };
+}
+
+function toStoredSelection(range: DateRange): StoredSelection {
+  return {
+    start: range.start ? toIsoDate(range.start) : null,
+    end: range.end ? toIsoDate(range.end) : null,
+  };
+}
+
 export function CalendarSheet() {
-  const DESKTOP_BASE_WIDTH = 602;
-  const DESKTOP_BASE_HEIGHT = 510;
+  const CALENDAR_STAGE_WIDTH_REM = 40.5;
+  const CALENDAR_STAGE_HEIGHT_REM = 39.25;
+  const CALENDAR_SHELL_TOP_PADDING_REM = 1.75;
+  const CALENDAR_SHEET_HEIGHT_REM = 37.5;
   const [displayedMonth, setDisplayedMonth] = useState(() => startOfMonth(new Date()));
-  const [selection, setSelection] = useState<DateRange>({ start: null, end: null });
   const [hoveredDate, setHoveredDate] = useState<Date | null>(null);
   const [monthMemos, setMonthMemos] = useState<MonthMemoStore>({});
   const [rangeNotes, setRangeNotes] = useState<RangeNoteStore>({});
+  const [selectedRanges, setSelectedRanges] = useState<StoredSelectionStore>({});
   const [hydrated, setHydrated] = useState(false);
   const [animationDirection, setAnimationDirection] = useState<1 | -1>(1);
-  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const [viewport, setViewport] = useState({ width: 0, height: 0, rootFontSize: 16 });
   const dayRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
@@ -90,12 +110,14 @@ export function CalendarSheet() {
         setDisplayedMonth(resolvedMonth);
       }
 
-      if (monthSelection?.start) {
-        setSelection({
-          start: fromIsoDate(monthSelection.start),
-          end: monthSelection.end ? fromIsoDate(monthSelection.end) : null,
-        });
-      }
+      setSelectedRanges(
+        monthSelection && !savedSelections[resolvedMonthKey]
+          ? {
+              ...savedSelections,
+              [resolvedMonthKey]: monthSelection,
+            }
+          : savedSelections,
+      );
 
       setMonthMemos(readStorage<MonthMemoStore>(MEMO_STORAGE_KEY, {}));
       setRangeNotes(readStorage<RangeNoteStore>(RANGE_NOTE_STORAGE_KEY, {}));
@@ -139,34 +161,39 @@ export function CalendarSheet() {
       return;
     }
 
-    const storedSelections = readStorage<StoredSelectionStore>(
+    window.localStorage.setItem(
       SELECTED_RANGES_STORAGE_KEY,
-      {},
+      JSON.stringify(selectedRanges),
     );
-    const nextSelection = {
-      start: selection.start ? toIsoDate(selection.start) : null,
-      end: selection.end ? toIsoDate(selection.end) : null,
-    } satisfies StoredSelection;
+  }, [hydrated, selectedRanges]);
+
+  const monthKey = formatMonthKey(displayedMonth);
+  const selection = toDateRange(selectedRanges[monthKey]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+
+    const nextSelection = selectedRanges[monthKey] ?? { start: null, end: null };
 
     window.localStorage.setItem(
       SELECTED_RANGE_STORAGE_KEY,
       JSON.stringify(nextSelection),
     );
-
-    window.localStorage.setItem(
-      SELECTED_RANGES_STORAGE_KEY,
-      JSON.stringify({
-        ...storedSelections,
-        [formatMonthKey(displayedMonth)]: nextSelection,
-      } satisfies StoredSelectionStore),
-    );
-  }, [displayedMonth, hydrated, selection]);
+  }, [hydrated, monthKey, selectedRanges]);
 
   useEffect(() => {
     const syncViewport = () => {
+      const rootFontSize =
+        Number.parseFloat(
+          window.getComputedStyle(document.documentElement).fontSize,
+        ) || 16;
+
       setViewport({
         width: window.innerWidth,
         height: window.innerHeight,
+        rootFontSize,
       });
     };
 
@@ -179,7 +206,6 @@ export function CalendarSheet() {
   }, []);
 
   const theme = MONTH_THEMES[displayedMonth.getMonth()];
-  const monthKey = formatMonthKey(displayedMonth);
   const days = buildCalendarDays(displayedMonth);
   const today = new Date();
   const previewRange =
@@ -195,12 +221,14 @@ export function CalendarSheet() {
   const monthMemo = monthMemos[monthKey]?.text ?? "";
   const activeRangeNote = activeRangeKey ? rangeNotes[activeRangeKey]?.text ?? "" : "";
   const isCompactLayout = viewport.width > 0 && viewport.width <= 820;
+  const desktopBaseWidth = CALENDAR_STAGE_WIDTH_REM * viewport.rootFontSize;
+  const desktopBaseHeight = CALENDAR_STAGE_HEIGHT_REM * viewport.rootFontSize;
   const desktopScale =
     viewport.width > 0 && viewport.height > 0
       ? Math.min(
           1,
-          (viewport.width - 32) / DESKTOP_BASE_WIDTH,
-          (viewport.height - 20) / DESKTOP_BASE_HEIGHT,
+          (viewport.width - 32) / desktopBaseWidth,
+          (viewport.height - 24) / desktopBaseHeight,
         )
       : 1;
 
@@ -214,13 +242,16 @@ export function CalendarSheet() {
 
   const stageStyle = {
     ...themeStyle,
+    "--calendar-stage-width": `${CALENDAR_STAGE_WIDTH_REM}rem`,
+    "--calendar-stage-height": `${CALENDAR_STAGE_HEIGHT_REM}rem`,
+    "--calendar-shell-top-padding": `${CALENDAR_SHELL_TOP_PADDING_REM}rem`,
+    "--calendar-sheet-height": `${CALENDAR_SHEET_HEIGHT_REM}rem`,
     "--calendar-scale": isCompactLayout ? 1 : desktopScale,
   } as CSSProperties;
 
   const changeMonth = (delta: 1 | -1) => {
     setAnimationDirection(delta);
     setHoveredDate(null);
-    setSelection({ start: null, end: null });
     startTransition(() => {
       setDisplayedMonth((current) => addMonths(current, delta));
     });
@@ -228,17 +259,33 @@ export function CalendarSheet() {
 
   const handleDaySelect = (selectedDate: Date) => {
     setHoveredDate(selectedDate);
-    setSelection((current) => {
-      if (!current.start || current.end) {
-        return { start: selectedDate, end: null };
-      }
+    setSelectedRanges((current) => {
+      const currentSelection = toDateRange(current[monthKey]);
+      const nextRange = (() => {
+        if (!currentSelection.start || currentSelection.end) {
+          return { start: selectedDate, end: null };
+        }
 
-      if (compareAsc(selectedDate, current.start) < 0) {
-        return { start: selectedDate, end: current.start };
-      }
+        if (compareAsc(selectedDate, currentSelection.start) < 0) {
+          return { start: selectedDate, end: currentSelection.start };
+        }
 
-      return { start: current.start, end: selectedDate };
+        return { start: currentSelection.start, end: selectedDate };
+      })();
+
+      return {
+        ...current,
+        [monthKey]: toStoredSelection(nextRange),
+      };
     });
+  };
+
+  const clearSelection = () => {
+    setHoveredDate(null);
+    setSelectedRanges((current) => ({
+      ...current,
+      [monthKey]: { start: null, end: null },
+    }));
   };
 
   const handleDayKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -353,10 +400,7 @@ export function CalendarSheet() {
                 <button
                   type="button"
                   className="calendar-sheet__ghost-button"
-                  onClick={() => {
-                    setSelection({ start: null, end: null });
-                    setHoveredDate(null);
-                  }}
+                  onClick={clearSelection}
                 >
                   Clear range
                 </button>
